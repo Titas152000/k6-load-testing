@@ -1,0 +1,367 @@
+k6 Script Flow and Line-by-Line Use Cases
+=======================================
+
+File: scripts/smoke-test.js
+
+1. import http from 'k6/http';
+   - Imports the HTTP module so the script can send requests to a server.
+
+2. import { check, sleep } from 'k6';
+   - Imports check for validating responses and sleep for adding pauses between requests.
+
+3. import { Trend, Rate } from 'k6/metrics';
+   - Imports custom metrics so the script can track response time and login success rate.
+
+4. import { SharedArray } from 'k6/data';
+   - Imports a helper to load test data efficiently from a file.
+
+5. const BASE_URL = __ENV.BASE_URL || 'https://test.k6.io';
+   - Defines the target server URL. It can be changed using an environment variable.
+
+6. const EXAMPLE = __ENV.EXAMPLE || 'smoke';
+   - Chooses which example to run: smoke, check, post, or login.
+
+7. const VUS = Number(__ENV.VUS || 3);
+   - Sets the number of virtual users for the test.
+
+8. const DURATION = __ENV.DURATION || '20s';
+   - Sets how long the main load phase should run.
+
+9. const THINK_TIME = Number(__ENV.THINK_TIME || 1);
+   - Adds a pause between requests to make traffic look more realistic.
+
+10. const P95_LIMIT = Number(__ENV.P95_LIMIT || 500);
+    - Defines the allowed 95th percentile response time in milliseconds.
+
+11. const LOGIN_SUCCESS_LIMIT = Number(__ENV.LOGIN_SUCCESS_LIMIT || 99);
+    - Sets the minimum login success rate threshold in percent.
+
+12. const smokeStage = { duration: '10s', target: 1 };
+    - Defines the first load stage: a short smoke test with low traffic.
+
+13. const loadStage = { duration: DURATION, target: Math.max(1, VUS) };
+    - Defines the main load stage with increasing traffic.
+
+14. const stressStage = { duration: '10s', target: Math.max(2, VUS + 2) };
+    - Defines a stress phase with even higher traffic.
+
+15. const responseTimeMetric = new Trend('response_time_metric');
+    - Creates a custom metric to track response times.
+
+16. const loginSuccessRate = new Rate('login_success_rate');
+    - Creates a custom metric to track successful login attempts.
+
+17. const users = new SharedArray('users', function () {
+    - Loads test data from a shared array so it can be reused efficiently.
+
+18. return JSON.parse(open('../data/users.json')).users;
+    - Reads the user data from the JSON file.
+
+19. });
+    - Ends the shared data setup.
+
+20. export const options = {
+    - Starts the test configuration block.
+
+21. scenarios: {
+    - Defines how traffic should be generated over time.
+
+22. default: {
+    - Names the main test scenario.
+
+23. executor: 'ramping-vus',
+    - Tells k6 to increase virtual users gradually.
+
+24. startVUs: 1,
+    - Starts the test with one virtual user.
+
+25. stages: [smokeStage, loadStage, stressStage],
+    - Applies the smoke, load, and stress phases.
+
+26. gracefulRampDown: '5s',
+    - Slowly reduces users at the end of the test.
+
+27. },
+    - Ends the scenario block.
+
+28. },
+    - Ends the scenarios block.
+
+29. thresholds: {
+    - Defines the pass/fail rules for the test.
+
+30. http_req_duration: [`p(95)<${P95_LIMIT}`],
+    - Fails the test if the 95th percentile response time is too high.
+
+31. http_req_failed: ['rate<0.01'],
+    - Fails the test if too many requests fail.
+
+32. checks: ['rate>0.95'],
+    - Fails the test if most checks do not pass.
+
+33. response_time_metric: ['p(95)<600'],
+    - Checks the custom response time metric against a threshold.
+
+34. login_success_rate: [`rate>${LOGIN_SUCCESS_LIMIT / 100}`],
+    - Checks that the login success rate stays above the configured limit.
+
+35. },
+    - Ends the thresholds block.
+
+36. };
+    - Ends the options block.
+
+37. function runSmokeExample() {
+    - Defines the smoke test function.
+
+38. const response = http.get(`${BASE_URL}/`);
+    - Sends a GET request to the home page.
+
+39. responseTimeMetric.add(response.timings.duration);
+    - Records the response time in the custom metric.
+
+40. const success = check(response, {
+    - Starts the response validation checks.
+
+41. 'status is 200': (r) => r.status === 200,
+    - Checks that the response status is 200.
+
+42. 'response body is not empty': (r) => r.body.length > 0,
+    - Checks that the response body contains content.
+
+43. });
+    - Ends the checks block.
+
+44. if (!success) {
+    - If the checks fail, run the warning block.
+
+45. console.warn(`Smoke request failed with status ${response.status}`);
+    - Logs a warning message with the response status.
+
+46. }
+    - Ends the warning block.
+
+47. sleep(THINK_TIME);
+    - Adds a pause between iterations.
+
+48. }
+    - Ends the smoke function.
+
+49. function runCheckExample() {
+    - Defines the response-check example.
+
+50. const response = http.get(`${BASE_URL}/`);
+    - Sends a GET request again.
+
+51. responseTimeMetric.add(response.timings.duration);
+    - Records response timing.
+
+52. const success = check(response, {
+    - Starts validation for the check example.
+
+53. 'status is 200': (r) => r.status === 200,
+    - Confirms the status code.
+
+54. 'body contains Welcome': (r) => r.body.includes('Welcome'),
+    - Checks whether the page body contains the word Welcome.
+
+55. });
+    - Ends the check block.
+
+56. if (!success) {
+    - If the check fails, log a warning.
+
+57. console.warn(`Check example failed with status ${response.status}`);
+    - Logs the failure message.
+
+58. }
+    - Ends the warning block.
+
+59. sleep(THINK_TIME);
+    - Adds a pause.
+
+60. }
+    - Ends the check function.
+
+61. function runPostExample() {
+    - Defines the POST request example.
+
+62. const user = users[Math.floor(Math.random() * users.length)];
+    - Picks a random user from the loaded test data.
+
+63. const payload = JSON.stringify({
+    - Starts creating the request body.
+
+64. name: user.name,
+    - Adds a name field to the payload.
+
+65. email: `${user.name.toLowerCase()}@example.com`,
+    - Adds an email field based on the selected user's name.
+
+66. });
+    - Ends the payload object.
+
+67. const params = {
+    - Starts request options.
+
+68. headers: {
+    - Defines request headers.
+
+69. 'Content-Type': 'application/json',
+    - Tells the server the body is JSON.
+
+70. },
+    - Ends the headers block.
+
+71. };
+    - Ends the params block.
+
+72. const response = http.post(`${BASE_URL}/post`, payload, params);
+    - Sends a POST request with the JSON body.
+
+73. responseTimeMetric.add(response.timings.duration);
+    - Records the response time.
+
+74. const success = check(response, {
+    - Starts validation for the POST response.
+
+75. 'status is 200': (r) => r.status === 200,
+    - Checks that the POST request succeeded.
+
+76. });
+    - Ends the POST checks block.
+
+77. if (!success) {
+    - If POST validation fails, warn the user.
+
+78. console.warn(`POST example failed with status ${response.status}`);
+    - Logs the failure message.
+
+79. }
+    - Ends the warning block.
+
+80. sleep(THINK_TIME);
+    - Adds a pause.
+
+81. }
+    - Ends the POST function.
+
+82. function runLoginExample() {
+    - Defines the login example.
+
+83. const user = users[Math.floor(Math.random() * users.length)];
+    - Picks another user from the data file.
+
+84. const payload = JSON.stringify({
+    - Starts the login request body.
+
+85. username: user.name,
+    - Uses the user name as the username.
+
+86. password: 'demo-pass',
+    - Uses a sample password.
+
+87. });
+    - Ends the payload.
+
+88. const params = {
+    - Starts the request options.
+
+89. headers: {
+    - Defines headers for the login request.
+
+90. 'Content-Type': 'application/json',
+    - Tells the server the body is JSON.
+
+91. Authorization: 'Bearer demo-token',
+    - Adds an authentication header.
+
+92. },
+    - Ends the headers block.
+
+93. };
+    - Ends the request options block.
+
+94. const response = http.post(`${BASE_URL}/post`, payload, params);
+    - Sends the login request.
+
+95. responseTimeMetric.add(response.timings.duration);
+    - Records response timing.
+
+96. const success = check(response, {
+    - Starts login validation.
+
+97. 'status is 200': (r) => r.status === 200,
+    - Checks that the login request completed successfully.
+
+98. 'token is sent back': (r) => r.body.includes('demo-token'),
+    - Checks whether the response body contains the token value.
+
+99. });
+    - Ends the login checks block.
+
+100. loginSuccessRate.add(success ? 1 : 0);
+     - Records whether the login attempt was successful.
+
+101. if (!success) {
+     - If login failed, log a warning.
+
+102. console.warn(`Login request failed with status ${response.status}`);
+     - Logs the failure message.
+
+103. }
+     - Ends the warning block.
+
+104. sleep(THINK_TIME);
+     - Adds a pause.
+
+105. }
+     - Ends the login function.
+
+106. export default function () {
+     - Starts the main function that k6 runs for each VU iteration.
+
+107. if (EXAMPLE === 'check') {
+     - Runs the check example when selected.
+
+108. runCheckExample();
+     - Calls the check example function.
+
+109. return;
+     - Stops further execution for this iteration.
+
+110. if (EXAMPLE === 'post') {
+     - Runs the POST example when selected.
+
+111. runPostExample();
+     - Calls the POST example function.
+
+112. return;
+     - Stops further execution.
+
+113. if (EXAMPLE === 'login') {
+     - Runs the login example when selected.
+
+114. runLoginExample();
+     - Calls the login example function.
+
+115. return;
+     - Stops further execution.
+
+116. runSmokeExample();
+     - Runs the smoke example by default.
+
+117. }
+     - Ends the main function.
+
+Use Cases Summary
+=================
+
+- Smoke test: verifies that the application responds correctly under a small load.
+- Check example: validates that the response contains expected content.
+- POST example: demonstrates how to send JSON data to an API.
+- Login example: shows how to include authentication headers and validate success.
+- Custom metrics: helps measure response time and login success rate.
+- Staged load: simulates smoke, load, and stress conditions.
+- Data-driven testing: uses multiple user records from a JSON file.
+- Reusable configuration: makes the script adaptable using environment variables.
