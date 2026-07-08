@@ -17,13 +17,15 @@ jobs:
       - name: Install k6
         run: |
           sudo apt-get update
-          sudo apt-get install -y gnupg
-          curl https://github.com/grafana/k6/releases/download/v0.53.0/k6-v0.53.0-linux-amd64.tar.gz -L | tar xz --strip-components 1
+          sudo apt-get install -y gnupg curl
+          curl -L https://github.com/grafana/k6/releases/download/v0.53.0/k6-v0.53.0-linux-amd64.tar.gz | tar xz
           sudo mv k6 /usr/local/bin/
+          k6 version
 
       - name: Run k6 smoke test
         run: |
-          ./k6 run scripts/smoke-test.js --out json=artifacts/results.json
+          mkdir -p artifacts
+          k6 run scripts/smoke-test.js --out json=artifacts/results.json
 
       - name: Upload test results
         uses: actions/upload-artifact@v4
