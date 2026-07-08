@@ -11,6 +11,7 @@ artifacts/
 # Environment files (local only)
 .env
 .env.local
+.env.*
 .env.*.local
 
 # IDE

@@ -9,6 +9,13 @@ on:
 jobs:
   k6-test:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - environment: di1
+            base_url: ${{ vars.ENVIRONMENT_DI1_URL }}
+          - environment: mo
+            base_url: ${{ vars.ENVIRONMENT_MO_URL }}
 
     steps:
       - name: Checkout code
@@ -26,6 +33,15 @@ jobs:
         run: |
           mkdir -p artifacts
           k6 run scripts/smoke-test.js --out json=artifacts/results.json
+        env:
+          ENVIRONMENT: ${{ matrix.environment }}
+          BASE_URL: ${{ matrix.base_url }}
+
+      - name: Upload test results
+        uses: actions/upload-artifact@v4
+        with:
+          name: k6-results-${{ matrix.environment }}
+          path: artifacts/
 
       - name: Upload test results
         uses: actions/upload-artifact@v4
