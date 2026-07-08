@@ -6,7 +6,8 @@ yarn.lock
 # k6 specific
 results/
 artifacts/
-*.json
+# Ignore only generated JSON output files, not source data files
+*.report.json
 
 # Environment files (local only)
 .env
