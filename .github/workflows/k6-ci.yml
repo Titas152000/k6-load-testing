@@ -26,7 +26,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y gnupg curl
           curl -L https://github.com/grafana/k6/releases/download/v0.53.0/k6-v0.53.0-linux-amd64.tar.gz | tar xz
-          sudo mv k6 /usr/local/bin/
+          sudo mv k6-v0.53.0-linux-amd64/k6 /usr/local/bin/
           k6 version
 
       - name: Run k6 smoke test
@@ -41,10 +41,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: k6-results-${{ matrix.environment }}
-          path: artifacts/
-
-      - name: Upload test results
-        uses: actions/upload-artifact@v4
-        with:
-          name: k6-results
           path: artifacts/
